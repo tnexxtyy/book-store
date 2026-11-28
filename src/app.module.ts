@@ -12,9 +12,28 @@ import { OrdersModule } from './orders/orders.module';
 import { WalletsModule } from './wallets/wallets.module';
 import{RedisModule} from './redis/redis.module';
 import { APP_GUARD } from '@nestjs/core';
-import { RedisThrottlerGuard } from './redis/redis-throttler.guard';
+
+import { ThrottlerModule, ThrottlerGuard, seconds } from '@nestjs/throttler';
+import { RedisThrottlerStorage } from '@nestjs-redis/throttler-storage';
+import { RedisService } from './redis/redis.service';
 @Module({
   imports: [
+    ThrottlerModule.forRootAsync({
+      imports: [RedisModule],
+      inject: [RedisService],
+      useFactory: (redisService: RedisService) => ({
+        throttlers: [
+          {
+            // Максимальное количество запросов за временное окно
+            limit: Number(process.env.THROTTLE_LIMIT ?? 10),
+
+            // Длительность временного окна в секундах
+            ttl: seconds(Number(process.env.THROTTLE_TTL ?? 60)),
+          },
+        ],
+        storage: new RedisThrottlerStorage(redisService.getClient()),
+      }),
+    }),
     CacheModule.registerAsync({
       isGlobal: true,
       useFactory: async () => ({
@@ -43,7 +62,7 @@ import { RedisThrottlerGuard } from './redis/redis-throttler.guard';
     AppService,
     {
       provide: APP_GUARD,
-      useClass: RedisThrottlerGuard,
+      useClass: ThrottlerGuard,
     },
   ],
 })

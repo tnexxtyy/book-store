@@ -13,15 +13,10 @@ export class RedisService implements OnModuleInit,OnModuleDestroy {
       await this.client.quit();
     }
   }
-  async increment(key:string):Promise<number>{
-    return this.client.incr(key);
+  getClient(): RedisClientType {
+    return this.client;
   }
-  async setExpiration(key:string,seconds:number):Promise<void>{
-    await this.client.expire(key,seconds);
-  }
-  async getTtl(key:string):Promise<number>{
-    return this.client.ttl(key);
-  }
+
   async acquireLock(
     key:string,
     token:string,

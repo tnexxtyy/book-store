@@ -1,7 +1,7 @@
 import {
+  Entity,
   Column,
   CreateDateColumn,
-  Entity,
   OneToMany,
   PrimaryGeneratedColumn,
 } from 'typeorm';

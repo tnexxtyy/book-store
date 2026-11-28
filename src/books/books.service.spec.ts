@@ -1,19 +1,33 @@
 import { jest } from '@jest/globals';
-
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { NotFoundException } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+
 import { BooksService } from './books.service';
 import { Book } from './entities/book.entity';
 import { Author } from '../authors/entities/author.entity';
 
 describe('BooksService', () => {
+  // Экземпляр сервиса, который будем тестировать
   let service: BooksService;
+
+  // Mock репозитории книг
   let repository: any;
+
+  // Mock репозитория авторов
   let authorRepository: any;
+
+  // Mock построителя SQL-запросов
   let queryBuilder: any;
 
+  // Mock менеджера кэша
+  let cacheManager: any;
+
+  // Выполняется перед каждым тестом
+  // Создаёт новые Mock-функции и тестовый модуль
   beforeEach(async () => {
+    // Имитируем QueryBuilder TypeORM
     queryBuilder = {
       leftJoinAndSelect: jest.fn(),
       andWhere: jest.fn(),
@@ -21,15 +35,22 @@ describe('BooksService', () => {
       skip: jest.fn(),
       take: jest.fn(),
       getManyAndCount: jest.fn(),
+      getMany: jest.fn(),
     };
 
+    // Методы QueryBuilder возвращают сам QueryBuilder,
+    // чтобы работала цепочка вызовов
     queryBuilder.leftJoinAndSelect.mockReturnValue(queryBuilder);
     queryBuilder.andWhere.mockReturnValue(queryBuilder);
     queryBuilder.orderBy.mockReturnValue(queryBuilder);
     queryBuilder.skip.mockReturnValue(queryBuilder);
     queryBuilder.take.mockReturnValue(queryBuilder);
-    queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
 
+    // По умолчанию БД возвращает пустой список
+    queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+    queryBuilder.getMany.mockResolvedValue([]);
+
+    // Имитируем репозиторий книг
     repository = {
       find: jest.fn(),
       findOne: jest.fn(),
@@ -38,9 +59,12 @@ describe('BooksService', () => {
       save: jest.fn(),
       remove: jest.fn(),
       delete: jest.fn(),
+
+      // При создании QueryBuilder возвращаем наш Mock
       createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
     };
 
+    // Имитируем репозиторий авторов
     authorRepository = {
       find: jest.fn(),
       findOne: jest.fn(),
@@ -49,24 +73,172 @@ describe('BooksService', () => {
       save: jest.fn(),
     };
 
+    // Имитируем Cache Manager
+    cacheManager = {
+      get: jest.fn(),
+      set: jest.fn(),
+      del: jest.fn(),
+      mdel: jest.fn(),
+
+      // Имитируем хранилище кэша
+      stores: [
+        {
+          // Асинхронный генератор, который перебирает ключи кэша
+          iterator: async function* () {},
+        },
+      ],
+    };
+
+    // Создаём тестовый модуль NestJS
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BooksService,
+
+        // Подменяем репозиторий книг
         {
           provide: getRepositoryToken(Book),
           useValue: repository,
         },
+
+        // Подменяем репозиторий авторов
         {
           provide: getRepositoryToken(Author),
           useValue: authorRepository,
         },
+
+        // Подменяем Cache Manager
+        {
+          provide: CACHE_MANAGER,
+          useValue: cacheManager,
+        },
       ],
     }).compile();
+
+    // Получаем экземпляр BooksService из тестового модуля
     service = module.get<BooksService>(BooksService);
   });
+
+  // Очищаем историю вызовов Mock-функций после каждого теста
   afterEach(() => {
     jest.clearAllMocks();
   });
+
+  // =========================
+  // CACHE MISS
+  // =========================
+
+  it('загружает книги из БД при Cache Miss', async () => {
+    // Кэш пустой: get() по умолчанию возвращает undefined
+
+    // Имитируем ответ базы данных
+    queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
+
+    // Вызываем настоящий метод сервиса
+    const result = await service.findAll({
+      page: 1,
+      limit: 10,
+    });
+
+    // Проверяем результат
+    expect(result).toEqual({
+      data: [],
+      total: 0,
+      page: 1,
+      limit: 10,
+      totalPages: 0,
+    });
+
+    // Проверяем обращение к QueryBuilder
+    expect(repository.createQueryBuilder).toHaveBeenCalled();
+
+    // Проверяем сохранение результата в кэш
+    expect(cacheManager.set).toHaveBeenCalled();
+  });
+
+  // =========================
+  // CACHE HIT
+  // =========================
+
+  it('возвращает книги из кэша при Cache Hit', async () => {
+    // Данные, которые якобы уже находятся в кэше
+    const cachedBooks = {
+      data: [{ id: 1, title: 'Test Book' }],
+      total: 1,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+    };
+
+    // Настраиваем Mock: get() возвращает готовые данные
+    cacheManager.get.mockResolvedValue(cachedBooks);
+
+    // Вызываем сервис
+    const result = await service.findAll({
+      page: 1,
+      limit: 10,
+    });
+
+    // Проверяем, что получили данные из кэша
+    expect(result).toEqual(cachedBooks);
+
+    // База данных не должна вызываться
+    expect(repository.createQueryBuilder).not.toHaveBeenCalled();
+
+    // Повторно сохранять данные в кэш не нужно
+    expect(cacheManager.set).not.toHaveBeenCalled();
+  });
+
+  // =========================
+  // CACHE INVALIDATION
+  // =========================
+
+  it('очищает кэш после создания книги', async () => {
+    const author = {
+      id: 1,
+      name: 'Test Author',
+    };
+
+    const bookData = {
+      title: 'Test Book',
+      price: 100,
+      publishedYear: 2020,
+      authorId: 1,
+    };
+
+    const savedBook = {
+      id: 1,
+      title: 'Test Book',
+      price: 100,
+      publishedYear: 2020,
+      author,
+    };
+
+    // Имитируем поиск автора
+    authorRepository.findOneBy.mockResolvedValue(author);
+
+    // Имитируем создание и сохранение книги
+    repository.create.mockReturnValue(savedBook);
+    repository.save.mockResolvedValue(savedBook);
+
+    // Имитируем наличие старого ключа в кэше
+    cacheManager.stores[0].iterator = async function* () {
+      yield ['books:{"page":1,"limit":10}'];
+    };
+
+    // Вызываем создание книги
+    await service.create(bookData as any);
+
+    // Проверяем удаление старого ключа из кэша
+    expect(cacheManager.mdel).toHaveBeenCalledWith([
+      'books:{"page":1,"limit":10}',
+    ]);
+  });
+
+  // =========================
+  // CRUD TESTS
+  // =========================
+
+  // Проверяем получение списка книг
   it('возвращает список книг', async () => {
     queryBuilder.getManyAndCount.mockResolvedValue([[], 0]);
 
@@ -78,24 +250,38 @@ describe('BooksService', () => {
       totalPages: 0,
     });
   });
+
+  // Проверяем поиск книги по ID
   it('находит книгу по ID', async () => {
-    const book = { id: 1, title: 'Test Book' };
+    const book = {
+      id: 1,
+      title: 'Test Book',
+    };
+
     repository.findOne.mockResolvedValue(book);
+
     await expect(service.findOne(1)).resolves.toEqual(book);
+
     expect(repository.findOne).toHaveBeenCalledWith({
       where: { id: 1 },
       relations: { author: true },
     });
   });
 
+  // Проверяем создание книги
   it('создаёт книгу', async () => {
-    const author = { id: 1, name: 'Test Author' };
+    const author = {
+      id: 1,
+      name: 'Test Author',
+    };
+
     const bookData = {
       title: 'Test Book',
       price: 100,
       publishedYear: 2020,
       authorId: 1,
     };
+
     const book = {
       id: 1,
       title: 'Test Book',
@@ -103,6 +289,7 @@ describe('BooksService', () => {
       publishedYear: 2020,
       author,
     };
+
     authorRepository.findOneBy.mockResolvedValue(author);
     repository.create.mockReturnValue(book);
     repository.save.mockResolvedValue(book);
@@ -112,14 +299,26 @@ describe('BooksService', () => {
     expect(authorRepository.findOneBy).toHaveBeenCalledWith({
       id: 1,
     });
+
     expect(repository.save).toHaveBeenCalledWith(book);
   });
 
+  // Проверяем обновление книги
   it('обновляет книгу', async () => {
-    const book = { id: 1, title: 'Test Book' };
-    const updatedBook = { id: 1, title: 'Updated Book' };
+    const book = {
+      id: 1,
+      title: 'Test Book',
+    };
 
+    const updatedBook = {
+      id: 1,
+      title: 'Updated Book',
+    };
+
+    // findOne() должен найти существующую книгу
     repository.findOne.mockResolvedValue(book);
+
+    // save() возвращает переданный объект
     repository.save.mockImplementation(async (value: any) => value);
 
     await expect(
@@ -129,8 +328,12 @@ describe('BooksService', () => {
     expect(repository.save).toHaveBeenCalledWith(updatedBook);
   });
 
+  // Проверяем удаление существующей книги
   it('удаляет существующую книгу', async () => {
-    const book = { id: 1, title: 'Test Book' };
+    const book = {
+      id: 1,
+      title: 'Test Book',
+    };
 
     repository.findOne.mockResolvedValue(book);
     repository.delete.mockResolvedValue({ affected: 1 });
@@ -140,6 +343,7 @@ describe('BooksService', () => {
     expect(repository.delete).toHaveBeenCalledWith(1);
   });
 
+  // Проверяем ошибку 404 при отсутствии книги
   it('выбрасывает 404 при удалении отсутствующей книги', async () => {
     repository.findOne.mockResolvedValue(null);
 

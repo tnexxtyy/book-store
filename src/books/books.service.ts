@@ -121,6 +121,7 @@ export class BooksService {
 
   }
   private async clearBooksCache(): Promise<void> {
+
     const store = this.cacheManager.stores[0];
     const keysToDelete: string[] = [];
     if (!store || typeof store.iterator !== 'function') {

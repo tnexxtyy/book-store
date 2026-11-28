@@ -8,9 +8,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-
 import { Author } from '../../authors/entities/author.entity';
-
 @Entity('books')
 @Check('CHK_books_stock', '"stock" >= 0')
 export class Book {
