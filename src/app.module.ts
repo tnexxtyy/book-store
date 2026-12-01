@@ -10,7 +10,7 @@ import { AuthorsModule } from './authors/authors.module';
 import { UsersModule } from './users/users.module';
 import { OrdersModule } from './orders/orders.module';
 import { WalletsModule } from './wallets/wallets.module';
-import{RedisModule} from './redis/redis.module';
+import { RedisModule } from './redis/redis.module';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule, ThrottlerGuard, seconds } from '@nestjs/throttler';
 import { RedisThrottlerStorage } from '@nestjs-redis/throttler-storage';
@@ -37,7 +37,7 @@ import { AuthModule } from './auth/auth.module';
     CacheModule.registerAsync({
       isGlobal: true,
       useFactory: async () => ({
-        stores: [createKeyv('redis://localhost:6379')],
+        stores: [createKeyv(process.env.REDIS_URL ?? 'redis://localhost:6379')],
       }),
     }),
     TypeOrmModule.forRoot({

@@ -56,18 +56,33 @@ describe('Wallets(e2e)',()=>{
   //Проверяем,что пять параллельных переводов выполняются успешно
   it ('5 параллельных переводов выполняются успешно',async () => {
     //Создаем пользователя-отправителя в PostgreSQl и получаем его ID
-    const [sender] = (await dataSource.query(`
-    INSERT INTO users (name,email,age)
-    VALUES ('Sender','sender@example.com',25)
-    RETURNING id
-    `)) as { id: number }[];
+    const senderResponse = await api().post('/auth/register').send({
+      name: 'Sender',
+      email: 'sender@example.com',
+      age: 25,
+      password: 'SenderTest123!',
+    });
 
-    //Создаем пользователя-получателя и получаем его по ID
-    const [recipient] = (await dataSource.query(`
-    INSERT INTO users (name,email,age)
-    VALUES('Recipient','recipient@example.com',25)
-    RETURNING id
-    `)) as { id: number }[];
+    const recipientResponse = await api().post('/auth/register').send({
+      name: 'Recipient',
+      email: 'recipient@example.com',
+      age: 25,
+      password: 'RecipientTest123!',
+    });
+
+    expect(senderResponse.status).toBe(201);
+    expect(recipientResponse.status).toBe(201);
+
+    const sender = senderResponse.body;
+    const recipient = recipientResponse.body;
+    const loginResponse = await api().post('/auth/login').send({
+      email: 'sender@example.com',
+      password: 'SenderTest123!',
+    });
+
+    expect(loginResponse.status).toBe(200);
+
+    const accessToken = loginResponse.body.accessToken;
 
     //Создаем два кошелька:
     // у отправителя 100,у получателя 0
@@ -83,8 +98,8 @@ describe('Wallets(e2e)',()=>{
       Array.from({ length: 5 }, (_, index) =>
         api()
           //Вызываем endpoint перевода денег
-          .post(`/wallets/${sender.id}/transfer`)
-
+          .post('/wallets/me/transfer')
+          .set('Authorization', `Bearer ${accessToken}`)
           //Передаем уникальный ключ идемпотентности для каждого перевода
           .set('Idempotency-Key', `parallel-transfer-${index}`)
 

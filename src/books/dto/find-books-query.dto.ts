@@ -8,6 +8,7 @@ import {
   Min,
 } from 'class-validator';
 import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
+// Only allow known columns in ORDER BY to prevent arbitrary SQL identifiers.
 export const BOOK_SORT_FIELDS = [
   'id',
   'title',
@@ -41,5 +42,5 @@ export class FindBooksQueryDto extends PaginationQueryDto {
   @Type(() => Number)
   @IsInt()
   @Min(0)
-  cursor?:number;
+  cursor?: number;
 }

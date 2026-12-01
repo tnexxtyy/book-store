@@ -1,15 +1,16 @@
-import {Injectable,OnModuleDestroy,OnModuleInit}from '@nestjs/common';
-import{createClient,RedisClientType}from 'redis';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { createClient, RedisClientType } from 'redis';
 @Injectable()
-export class RedisService implements OnModuleInit,OnModuleDestroy {
+export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly client: RedisClientType = createClient({
-    url:'redis://localhost:6379',
+    url: process.env.REDIS_URL ?? 'redis://localhost:6379',
   });
-  async onModuleInit():Promise<void>{
+
+  async onModuleInit(): Promise<void> {
     await this.client.connect();
   }
-  async onModuleDestroy():Promise<void>{
-    if(this.client.isOpen){
+  async onModuleDestroy(): Promise<void> {
+    if (this.client.isOpen) {
       await this.client.quit();
     }
   }
@@ -18,18 +19,18 @@ export class RedisService implements OnModuleInit,OnModuleDestroy {
   }
 
   async acquireLock(
-    key:string,
-    token:string,
-    seconds:number,
-  ):Promise<boolean>{
-    const result = await this.client.set(key,token,{
-      NX:true,
-      EX:seconds,
+    key: string,
+    token: string,
+    seconds: number,
+  ): Promise<boolean> {
+    const result = await this.client.set(key, token, {
+      NX: true,
+      EX: seconds,
     });
-    return result === 'OK'
+    return result === 'OK';
   }
-  async releaseLock(key:string,token:string):Promise<boolean>{
-    const script =`
+  async releaseLock(key: string, token: string): Promise<boolean> {
+    const script = `
     if redis.call('GET',KEYS[1])== ARGV[1] then 
     return redis.call('DEL',KEYS[1])
     else 
@@ -37,30 +38,10 @@ export class RedisService implements OnModuleInit,OnModuleDestroy {
     end
     `;
 
-    const result =await this.client.eval(script,{
-      keys:[key],
-      arguments:[token],
+    const result = await this.client.eval(script, {
+      keys: [key],
+      arguments: [token],
     });
     return result === 1;
   }
-
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

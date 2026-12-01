@@ -3,6 +3,7 @@ import {
   ConflictException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -21,7 +22,7 @@ import { isPgError, PG_FOREIGN_KEY_VIOLATION } from '../common/pg-error';
 @Injectable()
 export class BooksService {
   private readonly booksCachePrefix = 'books:';
-
+  private readonly logger = new Logger(BooksService.name);
   constructor(
     @InjectRepository(Book)
     private readonly booksRepository: Repository<Book>,
@@ -45,7 +46,6 @@ export class BooksService {
         nextCursor: number | null;
       }
   > {
-
     if (
       query.cursor !== undefined &&
       (query.sortBy !== undefined ||
@@ -69,10 +69,10 @@ export class BooksService {
     }>(cacheKey);
 
     if (cachedResult) {
-      console.log('CACHE HIT:', cacheKey);
+      this.logger.debug(`CACHE HIT: ${cacheKey}`);
       return cachedResult;
     }
-    console.log('CACHE MISS:', cacheKey);
+    this.logger.debug(`CACHE HIT: ${cacheKey}`);
     const sortBy = (BOOK_SORT_FIELDS as readonly string[]).includes(
       query.sortBy ?? '',
     )
@@ -94,45 +94,43 @@ export class BooksService {
         authorId: query.authorId,
       });
     }
-    if (query.cursor!== undefined){
+    if (query.cursor !== undefined) {
       const books = await qb
         .andWhere('book.id > :cursor', { cursor: query.cursor })
         .orderBy('book.id', 'ASC')
         .take(limit + 1)
         .getMany();
 
-      const hasNextPage =books.length > limit;
-      const data =hasNextPage ? books.slice(0,limit):books;
+      const hasNextPage = books.length > limit;
+      const data = hasNextPage ? books.slice(0, limit) : books;
 
-      const result  ={
+      const result = {
         data,
         limit,
-        nextCursor:hasNextPage ? data[data.length - 1 ].id : null,
+        nextCursor: hasNextPage ? data[data.length - 1].id : null,
       };
-      await this.cacheManager.set(cacheKey,result,60_000);
-      console.log('CACHE SAVED:',cacheKey)
+      await this.cacheManager.set(cacheKey, result, 60_000);
+      this.logger.debug(`CACHE HIT: ${cacheKey}`);
       return result;
     }
-    const [data,total] = await qb
-      .orderBy(`book.${sortBy}`,order)
+    const [data, total] = await qb
+      .orderBy(`book.${sortBy}`, order)
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
 
-    const result ={
+    const result = {
       data,
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
     };
-    await this.cacheManager.set(cacheKey,result,60_000);
-    console.log('CACHE SAVED:',cacheKey);
+    await this.cacheManager.set(cacheKey, result, 60_000);
+    this.logger.debug(`CACHE HIT: ${cacheKey}`);
     return result;
-
   }
- public async clearBooksCache(): Promise<void> {
-
+  public async clearBooksCache(): Promise<void> {
     const store = this.cacheManager.stores[0];
     const keysToDelete: string[] = [];
     if (!store || typeof store.iterator !== 'function') {
