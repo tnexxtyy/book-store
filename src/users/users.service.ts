@@ -36,6 +36,32 @@ export class UsersService {
 
     return this.saveUser(user);
   }
+  async createWithPassword(
+    dto: CreateUserDto,
+    passwordHash: string,
+  ): Promise<Omit<User, 'passwordHash'>> {
+    const email = dto.email.trim().toLowerCase();
+
+    const existingUser = await this.usersRepository.findOneBy({ email });
+
+    if (existingUser) {
+      throw new ConflictException(EMAIL_TAKEN);
+    }
+
+    const user = this.usersRepository.create({
+      name: dto.name,
+      age: dto.age,
+      email,
+      passwordHash,
+    });
+
+    const savedUser = await this.saveUser(user);
+
+    const { passwordHash: _, ...safeUser } = savedUser;
+
+    return safeUser;
+  }
+
 
   async findAll(page = 1, limit = 20): Promise<User[]> {
     return this.usersRepository.find({
@@ -56,6 +82,16 @@ export class UsersService {
     }
 
     return user;
+  }
+
+  async findByEmailWithPassword(email: string): Promise<User | null> {
+    return this.usersRepository
+      .createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.email = :email', {
+        email: email.trim().toLowerCase(),
+      })
+      .getOne();
   }
 
   async update(id: number, dto: UpdateUserDto): Promise<User> {

@@ -40,6 +40,6 @@ export class FindBooksQueryDto extends PaginationQueryDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(0)
   cursor?:number;
 }

@@ -12,10 +12,10 @@ import { OrdersModule } from './orders/orders.module';
 import { WalletsModule } from './wallets/wallets.module';
 import{RedisModule} from './redis/redis.module';
 import { APP_GUARD } from '@nestjs/core';
-
 import { ThrottlerModule, ThrottlerGuard, seconds } from '@nestjs/throttler';
 import { RedisThrottlerStorage } from '@nestjs-redis/throttler-storage';
 import { RedisService } from './redis/redis.service';
+import { AuthModule } from './auth/auth.module';
 @Module({
   imports: [
     ThrottlerModule.forRootAsync({
@@ -56,6 +56,7 @@ import { RedisService } from './redis/redis.service';
     OrdersModule,
     WalletsModule,
     RedisModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [

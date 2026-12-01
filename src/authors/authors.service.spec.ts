@@ -8,6 +8,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { AuthorsService } from './authors.service';
 import { Author } from './entities/author.entity';
+import { BooksService } from '../books/books.service';
 
 describe('AuthorsService', () => {
   let service: AuthorsService;
@@ -18,6 +19,9 @@ describe('AuthorsService', () => {
     create: jest.fn<(...args: any[]) => any>(),
     save: jest.fn<(...args: any[]) => Promise<any>>(),
     remove: jest.fn<(...args: any[]) => Promise<any>>(),
+  };
+  const booksService = {
+    clearBooksCache: jest.fn<() => Promise<void>>(),
   };
 
   beforeEach(async () => {
@@ -30,10 +34,28 @@ describe('AuthorsService', () => {
           provide: getRepositoryToken(Author),
           useValue: authorsRepository,
         },
+        {
+          provide: BooksService,
+          useValue: booksService,
+        },
       ],
     }).compile();
 
     service = module.get<AuthorsService>(AuthorsService);
+  });
+  it('очищает кэш книг после обновления автора', async () => {
+    const author = {
+      id: 1,
+      name: 'Old Name',
+      books: [],
+    };
+
+    authorsRepository.findOne.mockResolvedValue(author);
+    authorsRepository.save.mockImplementation(async (value) => value);
+
+    await service.update(1, { name: 'New Name' });
+
+    expect(booksService.clearBooksCache).toHaveBeenCalledTimes(1);
   });
 
   it('возвращает список авторов', async () => {

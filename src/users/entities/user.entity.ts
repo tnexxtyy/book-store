@@ -27,4 +27,11 @@ export class User {
 
   @OneToMany(() => Order, (order) => order.user)
   orders: Order[];
+
+  @Column({
+    type: 'varchar',
+    select: false,
+    nullable: true,
+  })
+  passwordHash: string | null;
 }

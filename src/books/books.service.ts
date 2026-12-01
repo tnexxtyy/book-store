@@ -46,6 +46,17 @@ export class BooksService {
       }
   > {
 
+    if (
+      query.cursor !== undefined &&
+      (query.sortBy !== undefined ||
+        query.order !== undefined ||
+        query.page !== 1)
+    ) {
+      throw new BadRequestException(
+        'Cursor pagination cannot be combined with page or sorting parameters',
+      );
+    }
+
     const { page, limit } = query;
     const cacheKey = `${this.booksCachePrefix}${JSON.stringify(query)}`;
 
@@ -120,7 +131,7 @@ export class BooksService {
     return result;
 
   }
-  private async clearBooksCache(): Promise<void> {
+ public async clearBooksCache(): Promise<void> {
 
     const store = this.cacheManager.stores[0];
     const keysToDelete: string[] = [];

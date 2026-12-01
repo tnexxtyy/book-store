@@ -12,7 +12,7 @@ import { User } from '../users/entities/user.entity';
 import { Book } from '../books/entities/book.entity';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
-
+import { BooksService } from '../books/books.service';
 // Из какого статуса в какой можно перейти. cancelled — конечный: остатки уже
 // вернулись на склад, и второй раз списать их нельзя.
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -27,6 +27,7 @@ export class OrdersService {
     @InjectRepository(Order)
     private readonly ordersRepository: Repository<Order>,
     private readonly dataSource: DataSource,
+    private readonly booksService: BooksService,
   ) {}
 
   async create(dto: CreateOrderDto): Promise<Order> {
@@ -36,7 +37,7 @@ export class OrdersService {
       throw new BadRequestException('Duplicate book IDs are not allowed');
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    const order = await this.dataSource.transaction(async (manager) => {
       const user = await manager.getRepository(User).findOneBy({
         id: dto.userId,
       });
@@ -96,6 +97,9 @@ export class OrdersService {
         }),
       );
     });
+    await this.booksService.clearBooksCache();
+
+    return order;
   }
 
   async findAll(page = 1, limit = 20): Promise<Order[]> {
@@ -121,7 +125,9 @@ export class OrdersService {
   }
 
   async update(id: number, dto: UpdateOrderDto): Promise<Order> {
-    return this.dataSource.transaction(async (manager) => {
+    let stockChanged = false;
+
+    const result = await this.dataSource.transaction(async (manager) => {
       const orderRepository = manager.getRepository(Order);
 
       // Блокируем только строку заказа: FOR UPDATE нельзя повесить на nullable-сторону LEFT JOIN.
@@ -134,29 +140,31 @@ export class OrdersService {
       if (!order) {
         throw new NotFoundException('Order not found');
       }
-
       if (dto.status !== order.status) {
         if (!ALLOWED_TRANSITIONS[order.status].includes(dto.status)) {
           throw new BadRequestException(
             `Cannot change order status from ${order.status} to ${dto.status}`,
           );
         }
-
         if (dto.status === OrderStatus.CANCELLED) {
           await this.returnStock(manager, id);
+          stockChanged = true;
         }
-
         order.status = dto.status;
         await orderRepository.save(order);
       }
-
       return orderRepository.findOneOrFail({
         where: { id },
         relations: { user: true, items: { book: true } },
       });
     });
-  }
 
+    if (stockChanged) {
+      await this.booksService.clearBooksCache();
+    }
+
+    return result;
+  }
   async remove(id: number): Promise<void> {
     const order = await this.findOne(id);
 
