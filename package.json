@@ -4,6 +4,9 @@
   "description": "",
   "author": "",
   "private": true,
+  "engines": {
+    "node": ">=24.9"
+  },
   "license": "UNLICENSED",
   "scripts": {
     "typeorm": "ts-node ./node_modules/typeorm/cli.js",
