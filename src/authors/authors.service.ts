@@ -9,7 +9,7 @@ import { Repository } from 'typeorm';
 import { Author } from './entities/author.entity';
 import { CreateAuthorDto } from './dto/create-author.dto';
 import { UpdateAuthorDto } from './dto/update-author.dto';
-import{BooksService} from '../books/books.service';
+import { BooksService } from '../books/books.service';
 @Injectable()
 export class AuthorsService {
   constructor(

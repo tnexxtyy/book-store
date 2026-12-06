@@ -6,10 +6,11 @@ import { User } from '../users/entities/user.entity';
 import { Book } from '../books/entities/book.entity';
 import { OrdersService } from './orders.service';
 import { OrdersController } from './orders.controller';
-import{BooksModule} from '../books/books.module';
+import { BooksModule } from '../books/books.module';
 @Module({
-  imports: [TypeOrmModule.forFeature([Order, User, Book, OrderItem]),
-  BooksModule
+  imports: [
+    TypeOrmModule.forFeature([Order, User, Book, OrderItem]),
+    BooksModule,
   ],
   controllers: [OrdersController],
   providers: [OrdersService],

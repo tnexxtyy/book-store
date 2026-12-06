@@ -8,10 +8,10 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Wallet } from './wallet.entity';
-export enum WalletTransactionType{
-  DEPOSIT ='DEPOSIT',
+export enum WalletTransactionType {
+  DEPOSIT = 'DEPOSIT',
   TRANSFER_IN = 'TRANSFER_IN',
-  TRANSFER_OUT= 'TRANSFER_OUT',
+  TRANSFER_OUT = 'TRANSFER_OUT',
 }
 
 @Entity('wallet_transactions')

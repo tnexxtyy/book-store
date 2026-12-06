@@ -8,26 +8,26 @@ import {
   UpdateDateColumn,
   Check,
 } from 'typeorm';
-import{User} from '../../users/entities/user.entity';
+import { User } from '../../users/entities/user.entity';
 @Entity('wallets')
 @Check('"balance" >= 0')
-export class Wallet{
+export class Wallet {
   @PrimaryGeneratedColumn()
-  id:number;
+  id: number;
 
-  @Column({type:'integer',default:0})
-  balance:number;
+  @Column({ type: 'integer', default: 0 })
+  balance: number;
 
-  @OneToOne(()=>User,{
-    nullable:false,
-    onDelete:'CASCADE',
+  @OneToOne(() => User, {
+    nullable: false,
+    onDelete: 'CASCADE',
   })
-  @JoinColumn({name:'user_id'})
-  user:User;
+  @JoinColumn({ name: 'user_id' })
+  user: User;
 
   @CreateDateColumn()
-  createdAt:Date;
+  createdAt: Date;
 
   @UpdateDateColumn()
-  updatedAt:Date;
+  updatedAt: Date;
 }

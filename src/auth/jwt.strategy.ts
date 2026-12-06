@@ -11,7 +11,6 @@ function getJwtSecret(): string {
   return secret;
 }
 @Injectable()
-
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor() {
     super({
