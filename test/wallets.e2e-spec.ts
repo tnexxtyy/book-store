@@ -5,7 +5,7 @@ import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 
 // Группируем Е2Е- тесты кошельков
-describe('Wallets(e2e)',()=>{
+describe('Wallets(e2e)', () => {
   //Экземпляр NestJs приложения
   let app: INestApplication;
 
@@ -13,13 +13,13 @@ describe('Wallets(e2e)',()=>{
   let dataSource: DataSource;
 
   //Создаем короткую функцию для отправки HTTP-запросов
-  const api =()=> request(app.getHttpServer());
+  const api = () => request(app.getHttpServer());
 
   //Запускаем приложение один раз перед всеми тестами
   beforeAll(async () => {
     //Создаем тестовый модуль на основе главного модуля приложения
-    const moduleRef =await Test.createTestingModule({
-      imports:[AppModule],
+    const moduleRef = await Test.createTestingModule({
+      imports: [AppModule],
     }).compile();
 
     //Создаем экзепляр NestJS-приложения
@@ -28,9 +28,9 @@ describe('Wallets(e2e)',()=>{
     //Подключаем глобальную валидацию,как в основном приложении
     app.useGlobalPipes(
       new ValidationPipe({
-        whitelist:true,
-        forbidNonWhitelisted:true,
-        transform:true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
       }),
     );
 
@@ -42,19 +42,19 @@ describe('Wallets(e2e)',()=>{
   });
 
   // Очищаем тестовые данные перед каждым тестом
-  beforeEach(async()=>{
+  beforeEach(async () => {
     await dataSource.query(
       'TRUNCATE wallet_transactions, wallets, users RESTART IDENTITY CASCADE',
     );
   });
 
   //Закрываем приложение после завершения всех тестов
-  afterAll(async()=>{
+  afterAll(async () => {
     await app.close();
   });
 
   //Проверяем,что пять параллельных переводов выполняются успешно
-  it ('5 параллельных переводов выполняются успешно',async () => {
+  it('5 параллельных переводов выполняются успешно', async () => {
     //Создаем пользователя-отправителя в PostgreSQl и получаем его ID
     const senderResponse = await api().post('/auth/register').send({
       name: 'Sender',
@@ -141,17 +141,3 @@ describe('Wallets(e2e)',()=>{
     expect(Number(recipientBalance?.balance)).toBe(50);
   });
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -62,7 +62,6 @@ export class UsersService {
     return safeUser;
   }
 
-
   async findAll(page = 1, limit = 20): Promise<User[]> {
     return this.usersRepository.find({
       skip: (page - 1) * limit,
