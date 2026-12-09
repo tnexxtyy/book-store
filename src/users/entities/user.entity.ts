@@ -34,4 +34,10 @@ export class User {
     nullable: true,
   })
   passwordHash: string | null;
+
+  @Column({
+    type: 'varchar',
+    default: 'user',
+  })
+  role: 'user' | 'admin';
 }

@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -17,8 +18,12 @@ import { User } from './entities/user.entity';
 import { OrdersService } from '../orders/orders.service';
 import { Order } from '../orders/entities/order.entity';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
-
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
 @Controller('users')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
 export class UsersController {
   constructor(
     private readonly usersService: UsersService,
