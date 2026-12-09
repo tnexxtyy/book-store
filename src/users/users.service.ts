@@ -107,10 +107,16 @@ export class UsersService {
         }
       }
 
-      dto.email = email;
+      user.email = email;
     }
 
-    Object.assign(user, dto);
+    if (dto.name !== undefined) {
+      user.name = dto.name;
+    }
+
+    if (dto.age !== undefined) {
+      user.age = dto.age;
+    }
 
     return this.saveUser(user);
   }

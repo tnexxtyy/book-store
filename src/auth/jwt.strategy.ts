@@ -7,7 +7,6 @@ function getJwtSecret(): string {
   if (!secret) {
     throw new Error('JWT_SECRET не задан в .env');
   }
-
   return secret;
 }
 @Injectable()
@@ -19,11 +18,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       secretOrKey: getJwtSecret(),
     });
   }
-
-  async validate(payload: { sub: number; email: string }) {
+  async validate(payload: { sub: number; email: string; role: string }) {
     return {
       userId: payload.sub,
       email: payload.email,
+      role: payload.role,
     };
   }
 }

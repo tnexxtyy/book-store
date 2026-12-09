@@ -56,8 +56,13 @@ describe('Orders (e2e)', () => {
       .expect(201);
 
     const user = await api()
-      .post('/users')
-      .send({ name: 'Ivan', email: 'ivan@example.com', age: 20 })
+      .post('/auth/register')
+      .send({
+        name: 'Ivan',
+        email: 'ivan@example.com',
+        age: 20,
+        password: 'TestPassword123',
+      })
       .expect(201);
 
     return { bookId: book.body.id as number, userId: user.body.id as number };
