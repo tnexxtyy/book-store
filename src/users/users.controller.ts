@@ -6,14 +6,13 @@ import {
   HttpCode,
   Param,
   ParseIntPipe,
-  Post,
   Patch,
   Query,
   UseGuards,
   Req,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
-import { CreateUserDto } from './dto/create-user.dto';
+
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './entities/user.entity';
 import { OrdersService } from '../orders/orders.service';
@@ -62,11 +61,6 @@ export class UsersController {
   @Get()
   findAll(@Query() query: PaginationQueryDto): Promise<User[]> {
     return this.usersService.findAll(query.page, query.limit);
-  }
-  @Post()
-  @Roles('admin')
-  create(@Body() dto: CreateUserDto): Promise<User> {
-    return this.usersService.create(dto);
   }
 
   @Roles('admin')
