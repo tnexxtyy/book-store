@@ -101,25 +101,92 @@ describe('Roles (e2e)', () => {
       .expect(201);
   });
 
-  // Проверка авторизации
-  it('Без токена — 401', async () => {
-    await request(app.getHttpServer()).get('/users').expect(401);
+  // Проверка доступа к собственному профилю
+  it('Обычный пользователь может получить свой профиль', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/users/me')
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(200);
+
+    expect(response.body.id).toBe(userId);
+    expect(response.body.email).toBe(userEmail);
   });
 
-  // Проверка роли обычного пользователя
-  it('Обычный пользователь — 403', async () => {
+  it('Обычный пользователь может обновить свой профиль', async () => {
+    const response = await request(app.getHttpServer())
+      .patch('/users/me')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ name: 'Updated Test' })
+      .expect(200);
+
+    expect(response.body.name).toBe('Updated Test');
+  });
+
+  // Без токена административные маршруты должны возвращать 401
+  it('Без токена — 401 на административных маршрутах', async () => {
+    await request(app.getHttpServer()).get('/users').expect(401);
+
+    await request(app.getHttpServer()).get(`/users/${userId}`).expect(401);
+
+    await request(app.getHttpServer())
+      .get(`/users/${userId}/orders`)
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .patch(`/users/${userId}`)
+      .send({ name: 'Hacked Name' })
+      .expect(401);
+
+    await request(app.getHttpServer()).delete(`/users/${userId}`).expect(401);
+  });
+
+  // Обычный пользователь не должен иметь административных прав
+  it('Обычный пользователь — 403 на административных маршрутах', async () => {
     await request(app.getHttpServer())
       .get('/users')
       .set('Authorization', `Bearer ${userToken}`)
       .expect(403);
+
+    await request(app.getHttpServer())
+      .get(`/users/${userId}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .get(`/users/${userId}/orders`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .patch(`/users/${userId}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ name: 'Hacked Name' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .delete(`/users/${userId}`)
+      .set('Authorization', `Bearer ${userToken}`)
+      .expect(403);
   });
 
-  // Проверка роли администратора
+  // Администратор имеет доступ к списку пользователей
   it('Администратор — 200', async () => {
     await request(app.getHttpServer())
       .get('/users')
       .set('Authorization', `Bearer ${adminToken}`)
       .expect(200);
+  });
+
+  // Старый маршрут создания пользователей должен отсутствовать
+  it('POST /users удалён', async () => {
+    await request(app.getHttpServer())
+      .post('/users')
+      .send({
+        name: 'Another User',
+        email: `another-${Date.now()}@example.com`,
+        age: 20,
+      })
+      .expect(404);
   });
 
   // Обычный пользователь не может пополнить собственный кошелёк
