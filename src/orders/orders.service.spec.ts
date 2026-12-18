@@ -86,10 +86,12 @@ describe('OrdersService Cache Invalidation', () => {
       ...order,
     }));
 
-    await service.create({
-      userId: 1,
-      items: [{ bookId: 1, quantity: 2 }],
-    } as any);
+    await service.create(
+      {
+        items: [{ bookId: 1, quantity: 2 }],
+      },
+      1,
+    );
 
     expect(book.stock).toBe(8);
     expect(booksService.clearBooksCache).toHaveBeenCalledTimes(1);
@@ -106,22 +108,14 @@ describe('OrdersService Cache Invalidation', () => {
 
     const order = {
       id: 1,
-      status: OrderStatus.PAID,
+      status: OrderStatus.NEW,
+      user: { id: 1 },
     };
 
     const book = {
       id: 1,
       stock: 5,
     };
-
-    orderRepository.createQueryBuilder.mockReturnValue({
-      where: jest.fn().mockReturnThis(),
-      setLock: jest.fn().mockReturnThis(),
-      getOne: jest.fn<() => Promise<any>>().mockResolvedValue(order),
-    });
-
-    orderRepository.save.mockResolvedValue(order);
-    orderRepository.findOneOrFail.mockResolvedValue(order);
 
     orderItemRepository.find.mockResolvedValue([
       {
@@ -133,9 +127,17 @@ describe('OrdersService Cache Invalidation', () => {
     bookRepository.find.mockResolvedValue([book]);
     bookRepository.save.mockResolvedValue([book]);
 
-    await service.update(1, {
-      status: OrderStatus.CANCELLED,
+    orderRepository.createQueryBuilder.mockReturnValue({
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
+      where: jest.fn().mockReturnThis(),
+      setLock: jest.fn().mockReturnThis(),
+      getOne: jest.fn<() => Promise<any>>().mockResolvedValue(order),
     });
+
+    orderRepository.save.mockResolvedValue(order);
+    orderRepository.findOneOrFail.mockResolvedValue(order);
+
+    await service.update(1, { status: OrderStatus.CANCELLED }, 1, 'user');
 
     expect(book.stock).toBe(8);
     expect(booksService.clearBooksCache).toHaveBeenCalledTimes(1);
@@ -147,9 +149,11 @@ describe('OrdersService Cache Invalidation', () => {
     const order = {
       id: 1,
       status: OrderStatus.NEW,
+      user: { id: 1 },
     };
 
     orderRepository.createQueryBuilder.mockReturnValue({
+      leftJoinAndSelect: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
       setLock: jest.fn().mockReturnThis(),
       getOne: jest.fn<() => Promise<any>>().mockResolvedValue(order),
@@ -158,9 +162,7 @@ describe('OrdersService Cache Invalidation', () => {
     orderRepository.save.mockResolvedValue(order);
     orderRepository.findOneOrFail.mockResolvedValue(order);
 
-    await service.update(1, {
-      status: OrderStatus.PAID,
-    });
+    await service.update(1, { status: OrderStatus.PAID }, 1, 'admin');
 
     expect(booksService.clearBooksCache).not.toHaveBeenCalled();
   });

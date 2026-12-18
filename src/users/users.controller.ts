@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Body,
   Controller,
   Delete,
@@ -63,11 +64,24 @@ export class UsersController {
     return this.usersService.findAll(query.page, query.limit);
   }
 
-  @Roles('admin')
   @Get(':id/orders')
-  findUserOrders(@Param('id', ParseIntPipe) id: number): Promise<Order[]> {
+  findUserOrders(
+    @Param('id', ParseIntPipe) id: number,
+    @Req()
+    req: {
+      user: {
+        userId: number;
+        role: string;
+      };
+    },
+  ): Promise<Order[]> {
+    if (req.user.role !== 'admin' && req.user.userId !== id) {
+      throw new ForbiddenException('You cannot access another user orders');
+    }
+
     return this.ordersService.findByUser(id);
   }
+
   @Roles('admin')
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number): Promise<User> {
