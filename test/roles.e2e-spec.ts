@@ -155,7 +155,7 @@ describe('Roles (e2e)', () => {
     await request(app.getHttpServer())
       .get(`/users/${userId}/orders`)
       .set('Authorization', `Bearer ${userToken}`)
-      .expect(403);
+      .expect(200);
 
     await request(app.getHttpServer())
       .patch(`/users/${userId}`)

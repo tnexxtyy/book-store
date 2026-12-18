@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -30,7 +31,7 @@ export class OrdersService {
     private readonly booksService: BooksService,
   ) {}
 
-  async create(dto: CreateOrderDto): Promise<Order> {
+  async create(dto: CreateOrderDto, userId: number): Promise<Order> {
     const bookIds = dto.items.map((item) => item.bookId);
 
     if (new Set(bookIds).size !== bookIds.length) {
@@ -39,7 +40,7 @@ export class OrdersService {
 
     const order = await this.dataSource.transaction(async (manager) => {
       const user = await manager.getRepository(User).findOneBy({
-        id: dto.userId,
+        id: userId,
       });
 
       if (!user) {
@@ -111,20 +112,26 @@ export class OrdersService {
     });
   }
 
-  async findOne(id: number): Promise<Order> {
+  async findOne(id: number, userId: number, role: string): Promise<Order> {
     const order = await this.ordersRepository.findOne({
       where: { id },
       relations: { user: true, items: { book: true } },
     });
-
     if (!order) {
       throw new NotFoundException('Order not found');
     }
-
+    if (role !== 'admin' && order.user.id !== userId) {
+      throw new ForbiddenException('You cannot access this order');
+    }
     return order;
   }
 
-  async update(id: number, dto: UpdateOrderDto): Promise<Order> {
+  async update(
+    id: number,
+    dto: UpdateOrderDto,
+    userId: number,
+    role: string,
+  ): Promise<Order> {
     let stockChanged = false;
 
     const result = await this.dataSource.transaction(async (manager) => {
@@ -132,14 +139,28 @@ export class OrdersService {
 
       // Блокируем только строку заказа: FOR UPDATE нельзя повесить на nullable-сторону LEFT JOIN.
       const order = await orderRepository
-        .createQueryBuilder('order')
-        .where('order.id = :id', { id })
-        .setLock('pessimistic_write')
+        .createQueryBuilder('ord')
+        .leftJoinAndSelect('ord.user', 'usr')
+        .where('ord.id = :id', { id })
+        .setLock('pessimistic_write', undefined, ['ord'])
         .getOne();
 
       if (!order) {
         throw new NotFoundException('Order not found');
       }
+
+      if (role !== 'admin' && order.user.id !== userId) {
+        throw new ForbiddenException('You cannot modify this order');
+      }
+
+      if (dto.status === OrderStatus.PAID && role !== 'admin') {
+        throw new ForbiddenException('Only admin can mark orders as paid');
+      }
+
+      if (role !== 'admin' && dto.status !== OrderStatus.CANCELLED) {
+        throw new ForbiddenException('You can only cancel your own order');
+      }
+
       if (dto.status !== order.status) {
         if (!ALLOWED_TRANSITIONS[order.status].includes(dto.status)) {
           throw new BadRequestException(
@@ -165,8 +186,18 @@ export class OrdersService {
 
     return result;
   }
-  async remove(id: number): Promise<void> {
-    const order = await this.findOne(id);
+  async remove(id: number, role: string): Promise<void> {
+    if (role !== 'admin') {
+      throw new ForbiddenException('Only admin can delete orders');
+    }
+
+    const order = await this.ordersRepository.findOne({
+      where: { id },
+    });
+
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
 
     if (order.status !== OrderStatus.CANCELLED) {
       throw new BadRequestException('Cancel the order before deleting it');

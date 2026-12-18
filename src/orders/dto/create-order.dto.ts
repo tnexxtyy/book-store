@@ -23,11 +23,6 @@ export class OrderItemDto {
 }
 
 export class CreateOrderDto {
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  userId: number;
-
   @IsArray()
   @ArrayNotEmpty()
   @ArrayMaxSize(20)
