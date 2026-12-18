@@ -81,8 +81,18 @@ describe('Orders (e2e)', () => {
 
   // Подготовка книги и пользователей.
   async function seed(stock: number, price = 500) {
+    // Сначала создаём пользователей и получаем токены
+    const user = await createUser('ivan@example.com');
+
+    const admin = await createUser('admin@example.com', 'admin');
+
+    userToken = user.token;
+    adminToken = admin.token;
+
+    // Создание автора от имени администратора
     const author = await api()
       .post('/authors')
+      .set('Authorization', adminAuth())
       .send({
         name: 'George Orwell',
         country: 'UK',
@@ -90,8 +100,10 @@ describe('Orders (e2e)', () => {
       })
       .expect(201);
 
+    // Создание книги от имени администратора
     const book = await api()
       .post('/books')
+      .set('Authorization', adminAuth())
       .send({
         title: '1984',
         description: 'Novel',
@@ -101,12 +113,6 @@ describe('Orders (e2e)', () => {
         authorId: author.body.id,
       })
       .expect(201);
-
-    const user = await createUser('ivan@example.com');
-    const admin = await createUser('admin@example.com', 'admin');
-
-    userToken = user.token;
-    adminToken = admin.token;
 
     return {
       bookId: book.body.id as number,
@@ -191,6 +197,7 @@ describe('Orders (e2e)', () => {
 
     const scarce = await api()
       .post('/books')
+      .set('Authorization', adminAuth())
       .send({
         title: 'Rare',
         description: 'Single copy',
@@ -322,6 +329,7 @@ describe('Orders (e2e)', () => {
 
     const second = await api()
       .post('/books')
+      .set('Authorization', adminAuth())
       .send({
         title: 'Animal Farm',
         description: 'Fable',
@@ -374,7 +382,10 @@ describe('Orders (e2e)', () => {
       })
       .expect(201);
 
-    await api().delete(`/books/${bookId}`).expect(409);
+    await api()
+      .delete(`/books/${bookId}`)
+      .set('Authorization', adminAuth())
+      .expect(409);
 
     await api().get(`/books/${bookId}`).expect(200);
   });
