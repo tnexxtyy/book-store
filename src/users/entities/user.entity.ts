@@ -40,4 +40,12 @@ export class User {
     default: 'user',
   })
   role: 'user' | 'admin';
+
+  @Column({
+    name: 'refresh_token_hash',
+    type: 'varchar',
+    nullable: true,
+    select: false,
+  })
+  refreshTokenHash: string | null;
 }
