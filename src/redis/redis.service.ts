@@ -1,11 +1,15 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createClient, RedisClientType } from 'redis';
+import { ConfigService } from '@nestjs/config';
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
-  private readonly client: RedisClientType = createClient({
-    url: process.env.REDIS_URL ?? 'redis://localhost:6379',
-  });
+  private readonly client: RedisClientType;
 
+  constructor(config: ConfigService) {
+    this.client = createClient({
+      url: config.getOrThrow<string>('REDIS_URL'),
+    });
+  }
   async onModuleInit(): Promise<void> {
     await this.client.connect();
   }
@@ -17,7 +21,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   getClient(): RedisClientType {
     return this.client;
   }
-
   async acquireLock(
     key: string,
     token: string,
@@ -37,7 +40,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return 0
     end
     `;
-
     const result = await this.client.eval(script, {
       keys: [key],
       arguments: [token],

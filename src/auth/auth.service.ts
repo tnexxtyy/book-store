@@ -117,9 +117,8 @@ export class AuthService {
       },
       {
         secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
-        expiresIn: this.configService.get<string>(
+        expiresIn: this.configService.getOrThrow<string>(
           'JWT_REFRESH_EXPIRES_IN',
-          '7d',
         ) as `${number}${'s' | 'm' | 'h' | 'd'}`,
       },
     );
