@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import * as Joi from 'joi';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
@@ -16,23 +16,50 @@ import { ThrottlerModule, ThrottlerGuard, seconds } from '@nestjs/throttler';
 import { RedisThrottlerStorage } from '@nestjs-redis/throttler-storage';
 import { RedisService } from './redis/redis.service';
 import { AuthModule } from './auth/auth.module';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+
+      validationOptions: {
+        libraryOptions: {
+          abortEarly: false,
+          allowUnknown: true,
+        },
+      },
+      validationSchema: Joi.object({
+        DB_HOST: Joi.string().trim().min(1).required(),
+        DB_PORT: Joi.number().port().required(),
+        DB_USERNAME: Joi.string().trim().min(1).required(),
+        DB_PASSWORD: Joi.string().trim().min(1).required(),
+        DB_NAME: Joi.string().trim().min(1).required(),
+
+        REDIS_URL: Joi.string()
+          .uri({
+            scheme: ['redis', 'rediss'],
+          })
+          .required(),
+
+        JWT_SECRET: Joi.string().trim().min(16).required(),
+        JWT_REFRESH_SECRET: Joi.string().trim().min(16).required(),
+        JWT_EXPIRES_IN: Joi.string().trim().min(1).required(),
+        JWT_REFRESH_EXPIRES_IN: Joi.string().trim().min(1).required(),
+
+        THROTTLE_LIMIT: Joi.number().integer().positive().required(),
+        THROTTLE_TTL: Joi.number().integer().positive().required(),
+      }),
     }),
+
     ThrottlerModule.forRootAsync({
-      imports: [RedisModule],
-      inject: [RedisService],
-      useFactory: (redisService: RedisService) => ({
+      imports: [RedisModule, ConfigModule],
+      inject: [RedisService, ConfigService],
+      useFactory: (redisService: RedisService, config: ConfigService) => ({
         throttlers: [
           {
-            // Максимальное количество запросов за временное окно
-            limit: Number(process.env.THROTTLE_LIMIT ?? 10),
-
-            // Длительность временного окна в секундах
-            ttl: seconds(Number(process.env.THROTTLE_TTL ?? 60)),
+            limit: config.getOrThrow<number>('THROTTLE_LIMIT'),
+            ttl: seconds(config.getOrThrow<number>('THROTTLE_TTL')),
           },
         ],
         storage: new RedisThrottlerStorage(redisService.getClient()),
@@ -40,19 +67,24 @@ import { ConfigModule } from '@nestjs/config';
     }),
     CacheModule.registerAsync({
       isGlobal: true,
-      useFactory: async () => ({
-        stores: [createKeyv(process.env.REDIS_URL ?? 'redis://localhost:6379')],
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        stores: [createKeyv(config.getOrThrow<string>('REDIS_URL'))],
       }),
     }),
-    TypeOrmModule.forRoot({
-      type: 'postgres',
-      host: process.env.DB_HOST ?? 'localhost',
-      port: Number(process.env.DB_PORT ?? 5432),
-      username: process.env.DB_USERNAME ?? 'postgres',
-      password: process.env.DB_PASSWORD,
-      database: process.env.DB_NAME ?? 'book_store',
-      autoLoadEntities: true,
-      synchronize: false,
+
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        host: config.getOrThrow<string>('DB_HOST'),
+        port: config.getOrThrow<number>('DB_PORT'),
+        username: config.getOrThrow<string>('DB_USERNAME'),
+        password: config.getOrThrow<string>('DB_PASSWORD'),
+        database: config.getOrThrow<string>('DB_NAME'),
+      }),
     }),
     BooksModule,
     AuthorsModule,
