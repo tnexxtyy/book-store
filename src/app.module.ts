@@ -84,6 +84,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
         username: config.getOrThrow<string>('DB_USERNAME'),
         password: config.getOrThrow<string>('DB_PASSWORD'),
         database: config.getOrThrow<string>('DB_NAME'),
+
+        autoLoadEntities: true,
       }),
     }),
     BooksModule,
