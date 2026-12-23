@@ -1,3 +1,4 @@
+import { BooksResponse } from './types/books-response.type';
 import {
   BadRequestException,
   ConflictException,
@@ -32,20 +33,7 @@ export class BooksService {
     private readonly cacheManager: Cache,
   ) {}
 
-  async findAll(query: FindBooksQueryDto): Promise<
-    | {
-        data: Book[];
-        total: number;
-        page: number;
-        limit: number;
-        totalPages: number;
-      }
-    | {
-        data: Book[];
-        limit: number;
-        nextCursor: number | null;
-      }
-  > {
+  async findAll(query: FindBooksQueryDto): Promise<BooksResponse> {
     if (
       query.cursor !== undefined &&
       (query.sortBy !== undefined ||
@@ -60,14 +48,7 @@ export class BooksService {
     const { page, limit } = query;
     const cacheKey = `${this.booksCachePrefix}${JSON.stringify(query)}`;
 
-    const cachedResult = await this.cacheManager.get<{
-      data: Book[];
-      total: number;
-      page: number;
-      limit: number;
-      totalPages: number;
-    }>(cacheKey);
-
+    const cachedResult = await this.cacheManager.get<BooksResponse>(cacheKey);
     if (cachedResult) {
       this.logger.debug(`CACHE HIT: ${cacheKey}`);
       return cachedResult;
@@ -104,11 +85,17 @@ export class BooksService {
       const hasNextPage = books.length > limit;
       const data = hasNextPage ? books.slice(0, limit) : books;
 
-      const result = {
+      const result: BooksResponse = {
         data,
-        limit,
-        nextCursor: hasNextPage ? data[data.length - 1].id : null,
+        meta: {
+          pagination: {
+            mode: 'cursor',
+            limit,
+            nextCursor: hasNextPage ? data[data.length - 1].id : null,
+          },
+        },
       };
+
       await this.cacheManager.set(cacheKey, result, 60_000);
       this.logger.debug(`CACHE HIT: ${cacheKey}`);
       return result;
@@ -119,13 +106,19 @@ export class BooksService {
       .take(limit)
       .getManyAndCount();
 
-    const result = {
+    const result: BooksResponse = {
       data,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
+      meta: {
+        pagination: {
+          mode: 'offset',
+          total,
+          page,
+          limit,
+          totalPages: Math.ceil(total / limit),
+        },
+      },
     };
+
     await this.cacheManager.set(cacheKey, result, 60_000);
     this.logger.debug(`CACHE HIT: ${cacheKey}`);
     return result;

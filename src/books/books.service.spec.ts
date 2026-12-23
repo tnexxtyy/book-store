@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 
 import { BooksService } from './books.service';
@@ -142,10 +142,15 @@ describe('BooksService', () => {
     // Проверяем результат
     expect(result).toEqual({
       data: [],
-      total: 0,
-      page: 1,
-      limit: 10,
-      totalPages: 0,
+      meta: {
+        pagination: {
+          mode: 'offset',
+          total: 0,
+          page: 1,
+          limit: 10,
+          totalPages: 0,
+        },
+      },
     });
 
     // Проверяем обращение к QueryBuilder
@@ -163,10 +168,15 @@ describe('BooksService', () => {
     // Данные, которые якобы уже находятся в кэше
     const cachedBooks = {
       data: [{ id: 1, title: 'Test Book' }],
-      total: 1,
-      page: 1,
-      limit: 10,
-      totalPages: 1,
+      meta: {
+        pagination: {
+          mode: 'offset',
+          total: 1,
+          page: 1,
+          limit: 10,
+          totalPages: 1,
+        },
+      },
     };
 
     // Настраиваем Mock: get() возвращает готовые данные
@@ -244,13 +254,96 @@ describe('BooksService', () => {
 
     await expect(service.findAll({ page: 1, limit: 10 })).resolves.toEqual({
       data: [],
-      total: 0,
+      meta: {
+        pagination: {
+          mode: 'offset',
+          total: 0,
+          page: 1,
+          limit: 10,
+          totalPages: 0,
+        },
+      },
+    });
+  });
+  // =========================
+  // CURSOR PAGINATION TESTS
+  // =========================
+
+  // Проверяем первую страницу при cursor=0
+  it('возвращает первую страницу при cursor=0', async () => {
+    const books = [
+      { id: 1, title: 'Book 1' },
+      { id: 2, title: 'Book 2' },
+      { id: 3, title: 'Book 3' },
+    ];
+
+    queryBuilder.getMany.mockResolvedValue(books);
+
+    const result = await service.findAll({
       page: 1,
-      limit: 10,
-      totalPages: 0,
+      limit: 2,
+      cursor: 0,
+    });
+
+    expect(result).toEqual({
+      data: books.slice(0, 2),
+      meta: {
+        pagination: {
+          mode: 'cursor',
+          limit: 2,
+          nextCursor: 2,
+        },
+      },
+    });
+
+    expect(result.data[0].id).toBe(1);
+
+    expect(queryBuilder.andWhere).toHaveBeenCalledWith('book.id > :cursor', {
+      cursor: 0,
+    });
+
+    expect(queryBuilder.orderBy).toHaveBeenCalledWith('book.id', 'ASC');
+
+    expect(queryBuilder.take).toHaveBeenCalledWith(3);
+  });
+
+  // Проверяем последнюю страницу
+  it('возвращает nextCursor null на последней странице', async () => {
+    const books = [{ id: 3, title: 'Book 3' }];
+
+    queryBuilder.getMany.mockResolvedValue(books);
+
+    const result = await service.findAll({
+      page: 1,
+      limit: 2,
+      cursor: 2,
+    });
+
+    expect(result).toEqual({
+      data: books,
+      meta: {
+        pagination: {
+          mode: 'cursor',
+          limit: 2,
+          nextCursor: null,
+        },
+      },
     });
   });
 
+  // Проверяем несовместимость курсора и сортировки
+  it('выбрасывает 400 при использовании cursor и sortBy', async () => {
+    await expect(
+      service.findAll({
+        page: 1,
+        limit: 10,
+        cursor: 0,
+        sortBy: 'title',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    expect(repository.createQueryBuilder).not.toHaveBeenCalled();
+  });
   // Проверяем поиск книги по ID
   it('находит книгу по ID', async () => {
     const book = {
