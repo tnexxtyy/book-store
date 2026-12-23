@@ -53,7 +53,7 @@ export class BooksService {
       this.logger.debug(`CACHE HIT: ${cacheKey}`);
       return cachedResult;
     }
-    this.logger.debug(`CACHE HIT: ${cacheKey}`);
+    this.logger.debug(`CACHE MISS: ${cacheKey}`);
     const sortBy = (BOOK_SORT_FIELDS as readonly string[]).includes(
       query.sortBy ?? '',
     )
@@ -97,7 +97,7 @@ export class BooksService {
       };
 
       await this.cacheManager.set(cacheKey, result, 60_000);
-      this.logger.debug(`CACHE HIT: ${cacheKey}`);
+      this.logger.debug(`CACHE SET: ${cacheKey}`);
       return result;
     }
     const [data, total] = await qb
@@ -120,7 +120,7 @@ export class BooksService {
     };
 
     await this.cacheManager.set(cacheKey, result, 60_000);
-    this.logger.debug(`CACHE HIT: ${cacheKey}`);
+    this.logger.debug(`CACHE SET: ${cacheKey}`);
     return result;
   }
   public async clearBooksCache(): Promise<void> {
