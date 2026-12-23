@@ -21,29 +21,4 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   getClient(): RedisClientType {
     return this.client;
   }
-  async acquireLock(
-    key: string,
-    token: string,
-    seconds: number,
-  ): Promise<boolean> {
-    const result = await this.client.set(key, token, {
-      NX: true,
-      EX: seconds,
-    });
-    return result === 'OK';
-  }
-  async releaseLock(key: string, token: string): Promise<boolean> {
-    const script = `
-    if redis.call('GET',KEYS[1])== ARGV[1] then 
-    return redis.call('DEL',KEYS[1])
-    else 
-    return 0
-    end
-    `;
-    const result = await this.client.eval(script, {
-      keys: [key],
-      arguments: [token],
-    });
-    return result === 1;
-  }
 }
