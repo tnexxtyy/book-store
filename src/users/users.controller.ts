@@ -15,7 +15,7 @@ import {
 import { UsersService } from './users.service';
 
 import { UpdateUserDto } from './dto/update-user.dto';
-import { User } from './entities/user.entity';
+import { UserResponseDto } from './dto/user-response.dto';
 import { OrdersService } from '../orders/orders.service';
 import { Order } from '../orders/entities/order.entity';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
@@ -31,7 +31,7 @@ export class UsersController {
   ) {}
 
   @Get('me')
-  findMe(
+  async findMe(
     @Req()
     req: {
       user: {
@@ -40,12 +40,14 @@ export class UsersController {
         role: string;
       };
     },
-  ): Promise<User> {
-    return this.usersService.findOne(req.user.userId);
+  ): Promise<UserResponseDto> {
+    return UserResponseDto.from(
+      await this.usersService.findOne(req.user.userId),
+    );
   }
 
   @Patch('me')
-  updateMe(
+  async updateMe(
     @Req()
     req: {
       user: {
@@ -55,13 +57,19 @@ export class UsersController {
       };
     },
     @Body() dto: UpdateUserDto,
-  ): Promise<User> {
-    return this.usersService.update(req.user.userId, dto);
+  ): Promise<UserResponseDto> {
+    return UserResponseDto.from(
+      await this.usersService.update(req.user.userId, dto),
+    );
   }
   @Roles('admin')
   @Get()
-  findAll(@Query() query: PaginationQueryDto): Promise<User[]> {
-    return this.usersService.findAll(query.page, query.limit);
+  async findAll(
+    @Query() query: PaginationQueryDto,
+  ): Promise<UserResponseDto[]> {
+    return (await this.usersService.findAll(query.page, query.limit)).map(
+      UserResponseDto.from,
+    );
   }
 
   @Get(':id/orders')
@@ -84,16 +92,18 @@ export class UsersController {
 
   @Roles('admin')
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number): Promise<User> {
-    return this.usersService.findOne(id);
+  async findOne(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<UserResponseDto> {
+    return UserResponseDto.from(await this.usersService.findOne(id));
   }
   @Roles('admin')
   @Patch(':id')
-  update(
+  async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateUserDto,
-  ): Promise<User> {
-    return this.usersService.update(id, dto);
+  ): Promise<UserResponseDto> {
+    return UserResponseDto.from(await this.usersService.update(id, dto));
   }
   @Roles('admin')
   @Delete(':id')
