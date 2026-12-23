@@ -2,7 +2,6 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
 
 export class LinkBooksToAuthors1792486800001 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
-    // Создаём авторов на основе старых значений в books.author.
     await queryRunner.query(`
       CREATE TABLE "authors" (
         "id" SERIAL NOT NULL,
@@ -20,7 +19,6 @@ export class LinkBooksToAuthors1792486800001 implements MigrationInterface {
       FROM "books"
     `);
 
-    // Добавляем поле для внешнего ключа.
     await queryRunner.query(`
       ALTER TABLE "books"
       ADD COLUMN "author_id" INTEGER
