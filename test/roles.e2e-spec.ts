@@ -17,6 +17,7 @@ describe('Roles (e2e)', () => {
 
   const userEmail = `user-${Date.now()}@example.com`;
   const adminEmail = `admin-${Date.now()}@example.com`;
+  const deletionTestEmails: string[] = [];
   const password = 'TestPassword123';
 
   const userAuth = () => `Bearer ${userToken}`;
@@ -233,6 +234,76 @@ describe('Roles (e2e)', () => {
 
     expect(balanceAfter).toBe(balanceBefore + 100);
   });
+  it('возвращает 409 при наличии транзакции', async () => {
+    await api()
+      .post(`/admin/wallets/${userId}/deposit`)
+      .set('Authorization', adminAuth())
+      .set('Idempotency-Key', 'deposit-before-user-deletion')
+      .send({ amount: 100 })
+      .expect(201);
+
+    await api()
+      .delete(`/users/${userId}`)
+      .set('Authorization', adminAuth())
+      .expect(409);
+    await api()
+      .get(`/users/${userId}`)
+      .set('Authorization', adminAuth())
+      .expect(200);
+
+    const history = await api()
+      .get('/wallets/me/transactions')
+      .set('Authorization', userAuth())
+      .expect(200);
+
+    expect(history.body).toContainEqual(
+      expect.objectContaining({
+        type: 'DEPOSIT',
+        amount: 100,
+        idempotencyKey: 'deposit-before-user-deletion',
+      }),
+    );
+  });
+  it.each([
+    { scenario: 'без кошелька', hasWallet: false },
+    { scenario: 'с пустым кошельком', hasWallet: true },
+  ])('удаляет пользователя $scenario', async ({ hasWallet }) => {
+    const email = `delete-${hasWallet}-${Date.now()}@example.com`;
+    deletionTestEmails.push(email);
+
+    const registration = await api()
+      .post('/auth/register')
+      .send({ name: 'Delete Test', age: 20, email, password })
+      .expect(201);
+
+    const id = registration.body.id;
+
+    const login = await api()
+      .post('/auth/login')
+      .send({ email, password })
+      .expect(200);
+
+    const refreshToken = login.body.refreshToken;
+
+    if (hasWallet) {
+      await api()
+        .post('/wallets/me')
+        .set('Authorization', `Bearer ${login.body.accessToken}`)
+        .expect(201);
+    }
+
+    await api()
+      .delete(`/users/${id}`)
+      .set('Authorization', adminAuth())
+      .expect(204);
+
+    await api()
+      .get(`/users/${id}`)
+      .set('Authorization', adminAuth())
+      .expect(404);
+
+    await api().post('/auth/refresh').send({ refreshToken }).expect(401);
+  });
 
   // ==========================================
   // НОВЫЕ ТЕСТЫ КНИГ И АВТОРОВ
@@ -433,7 +504,11 @@ describe('Roles (e2e)', () => {
 
         await dataSource
           .getRepository(User)
-          .delete([{ email: userEmail }, { email: adminEmail }]);
+          .delete([
+            { email: userEmail },
+            { email: adminEmail },
+            ...deletionTestEmails.map((email) => ({ email })),
+          ]);
       }
     } finally {
       await app?.close();

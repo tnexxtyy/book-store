@@ -4,10 +4,28 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { UsersService } from './users.service';
 import { User } from './entities/user.entity';
-
+import { QueryFailedError } from 'typeorm';
+import { PG_FOREIGN_KEY_VIOLATION } from '../common/pg-error';
 describe('UsersService', () => {
   let service: UsersService;
   let repository: any;
+  it('возвращает конфликт, если база отклоняет удаление из-за связанной записи', async () => {
+    repository.findOne.mockResolvedValue({ id: 1, orders: [] });
+    repository.manager.existsBy.mockResolvedValue(false);
+
+    const driverError = Object.assign(new Error('Foreign key violation'), {
+      code: PG_FOREIGN_KEY_VIOLATION,
+    });
+    const deleteError = new QueryFailedError(
+      'DELETE FROM users',
+      [],
+      driverError,
+    );
+
+    repository.remove.mockRejectedValue(deleteError);
+
+    await expect(service.remove(1)).rejects.toThrow(ConflictException);
+  });
 
   beforeEach(async () => {
     repository = {
@@ -17,6 +35,9 @@ describe('UsersService', () => {
       create: jest.fn(),
       save: jest.fn(),
       remove: jest.fn(),
+      manager: {
+        existsBy: jest.fn(),
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({

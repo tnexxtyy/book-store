@@ -8,8 +8,12 @@ import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { isPgError, PG_UNIQUE_VIOLATION } from '../common/pg-error';
-
+import {
+  isPgError,
+  PG_FOREIGN_KEY_VIOLATION,
+  PG_UNIQUE_VIOLATION,
+} from '../common/pg-error';
+import { WalletTransaction } from '../wallets/entities/wallet-transaction.entity';
 const EMAIL_TAKEN = 'Пользователь с таким email уже существует';
 
 @Injectable()
@@ -151,8 +155,28 @@ export class UsersService {
         'Нельзя удалить пользователя, у которого есть заказы',
       );
     }
+    const hasWalletTransactions = await this.usersRepository.manager.existsBy(
+      WalletTransaction,
+      { wallet: { user: { id } } },
+    );
 
-    await this.usersRepository.remove(user);
+    if (hasWalletTransactions) {
+      throw new ConflictException(
+        'Нельзя удалить пользователя с финансовой историей',
+      );
+    }
+
+    try {
+      await this.usersRepository.remove(user);
+    } catch (error) {
+      if (isPgError(error, PG_FOREIGN_KEY_VIOLATION)) {
+        throw new ConflictException(
+          'Нельзя удалить пользователя, пока с ним связаны заказы или финансовые операции',
+        );
+      }
+
+      throw error;
+    }
   }
 
   // Проверка выше даёт понятный ответ в обычном случае, но два одновременных
