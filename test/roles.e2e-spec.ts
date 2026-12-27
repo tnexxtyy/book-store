@@ -175,6 +175,24 @@ describe('Roles (e2e)', () => {
   it('Администратор — 200', async () => {
     await api().get('/users').set('Authorization', adminAuth()).expect(200);
   });
+  it('отзывает права администратора при изменении роли', async () => {
+    await dataSource
+      .getRepository(User)
+      .update({ email: adminEmail }, { role: 'user' });
+
+    try {
+      await api().get('/users').set('Authorization', adminAuth()).expect(403);
+
+      await api()
+        .get('/users/me')
+        .set('Authorization', adminAuth())
+        .expect(200);
+    } finally {
+      await dataSource
+        .getRepository(User)
+        .update({ email: adminEmail }, { role: 'admin' });
+    }
+  });
 
   it('POST /users удалён', async () => {
     await api()
@@ -303,6 +321,11 @@ describe('Roles (e2e)', () => {
       .expect(404);
 
     await api().post('/auth/refresh').send({ refreshToken }).expect(401);
+
+    await api()
+      .get('/users/me')
+      .set('Authorization', `Bearer ${login.body.accessToken}`)
+      .expect(401);
   });
 
   // ==========================================

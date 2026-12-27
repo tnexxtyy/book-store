@@ -86,6 +86,9 @@ export class UsersService {
 
     return user;
   }
+  async findById(id: number): Promise<User | null> {
+    return this.usersRepository.findOneBy({ id });
+  }
 
   async findByEmailWithPassword(email: string): Promise<User | null> {
     return this.usersRepository
