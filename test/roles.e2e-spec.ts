@@ -4,7 +4,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { User } from '../src/users/entities/user.entity';
-
+import { createAdmin } from '../scripts/seed-admin-core';
 describe('Roles (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
@@ -56,23 +56,19 @@ describe('Roles (e2e)', () => {
 
     dataSource = app.get(DataSource);
 
-    // Создаём обычного пользователя и администратора
-    for (const email of [userEmail, adminEmail]) {
-      await api()
-        .post('/auth/register')
-        .send({
-          name: 'Test',
-          email,
-          age: 20,
-          password,
-        })
-        .expect(201);
-    }
+    // Создаём обычного пользователя
+    await api()
+      .post('/auth/register')
+      .send({
+        name: 'Test',
+        email: userEmail,
+        age: 20,
+        password,
+      })
+      .expect(201);
 
-    // Выдаём второму пользователю права администратора
-    await dataSource
-      .getRepository(User)
-      .update({ email: adminEmail }, { role: 'admin' });
+    // Создаём администратора через seed
+    await createAdmin(dataSource, adminEmail, password);
 
     // Авторизация обычного пользователя
     const userLogin = await api()
@@ -174,6 +170,32 @@ describe('Roles (e2e)', () => {
 
   it('Администратор — 200', async () => {
     await api().get('/users').set('Authorization', adminAuth()).expect(200);
+  });
+
+  it('не создаёт дубликат администратора при повторном seed', async () => {
+    await createAdmin(dataSource, adminEmail, 'AnotherPassword123!');
+
+    const count = await dataSource
+      .getRepository(User)
+      .countBy({ email: adminEmail });
+
+    expect(count).toBe(1);
+
+    await api()
+      .post('/auth/login')
+      .send({ email: adminEmail, password })
+      .expect(200);
+  });
+  it('не повышает права обычного пользователя через seed', async () => {
+    await expect(createAdmin(dataSource, userEmail, password)).rejects.toThrow(
+      'Email уже занят обычным пользователем',
+    );
+
+    const user = await dataSource
+      .getRepository(User)
+      .findOneBy({ email: userEmail });
+
+    expect(user?.role).toBe('user');
   });
   it('отзывает права администратора при изменении роли', async () => {
     await dataSource
